@@ -5,6 +5,9 @@ api-keys.json
 # Tài liệu BTC gửi riêng cho đội, có địa chỉ gateway
 /*.pdf
 
+# Thư nháp gửi BTC
+kit/thu_gui_btc.txt
+
 # Sinh ra khi chạy
 .venv/
 __pycache__/

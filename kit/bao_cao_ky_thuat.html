@@ -1,0 +1,104 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<title>Báo cáo kỹ thuật Track 2</title>
+<style>
+@page { size: A4; margin: 18mm 18mm 16mm; }
+body { font: 10.5pt/1.42 "Segoe UI", Arial, sans-serif; color: #1a1a1a; }
+h1 { font-size: 17pt; margin: 0 0 2mm; }
+h2 { font-size: 12.5pt; margin: 6mm 0 2mm; border-bottom: 1px solid #999; padding-bottom: 1mm; }
+h2, h3 { break-after: avoid; }
+h3 { font-size: 10.5pt; margin: 3.5mm 0 1mm; }
+p, ul, ol { margin: 0 0 2mm; } ul, ol { padding-left: 5.5mm; } li { margin-bottom: .8mm; }
+table { break-inside: avoid; border-collapse: collapse; width: 100%; margin: 1.5mm 0 3mm; font-size: 9.5pt; }
+th, td { border: 1px solid #bbb; padding: 1.2mm 2mm; text-align: left; vertical-align: top; }
+th { background: #eef1f5; }
+code { font: 9.3pt Consolas, monospace; }
+.dien { background: #fff2a8; }
+</style>
+</head>
+<body>
+<h1>Báo cáo kỹ thuật: Harness Track 2 (The Builder)</h1>
+<p>VNPT AI Hackathon 2026</p>
+
+<h2>1. Thông tin đội</h2>
+<table>
+<tr><th style="width:38%">Email tài khoản đăng ký</th><td><span class="dien">[ĐIỀN]</span></td></tr>
+<tr><th>Tên đội</th><td><span class="dien">[ĐIỀN]</span></td></tr>
+<tr><th>Thành viên</th><td><span class="dien">[ĐIỀN]</span></td></tr>
+</table>
+
+<h2>2. Tổng quan harness</h2>
+<h3>Kiến trúc</h3>
+<p>Harness là một vòng lặp gọi công cụ: model chọn hành động, harness thực hiện trong container của task và trả kết quả về cho model. Lớp agent là <code>harness.agent:HarnessAgent</code>, kế thừa <code>BaseAgent</code> của Harbor.</p>
+<table>
+<tr><th style="width:27%">Tệp</th><th>Vai trò</th></tr>
+<tr><td><code>agent.py</code></td><td>Vòng lặp chính, gọi gateway, quản lý ngữ cảnh và thời gian, ghi trajectory</td></tr>
+<tr><td><code>screen.py</code></td><td>Đổi thao tác của model thành chuột và bàn phím; chặn truy cập phần mềm GUI ngoài màn hình</td></tr>
+<tr><td><code>prompts.py</code></td><td>Lời nhắc hệ thống, phần riêng cho task web và task GUI, lời nhắc tự kiểm</td></tr>
+<tr><td><code>container/</code></td><td>Ba lệnh <code>web</code>, <code>doc</code>, <code>img</code>, tệp <code>cuon.py</code> để cuộn khung và các gói Python, được tải vào container của task và cài ngoại tuyến</td></tr>
+</table>
+
+<h3>Luồng xử lý một task</h3>
+<ol>
+<li><b>Chuẩn bị.</b> Tải các lệnh hỗ trợ vào container bằng <code>upload_dir</code>.</li>
+<li><b>Khảo sát.</b> Gửi kèm đề bài: danh sách tệp, nội dung các tài liệu trong <code>/app/files</code>, trang đầu của phần mềm web, hoặc ảnh màn hình nếu là task GUI. Quy định ở dạng bản quét được V Flash chép sẵn thành chữ, để model chính không phải mở lại ảnh nhiều lần. Bước này bớt được vài lượt dò tìm ban đầu.</li>
+<li><b>Vòng lặp.</b> Model gọi một hoặc nhiều công cụ mỗi lượt cho tới khi báo xong.</li>
+<li><b>Rà soát trước khi ghi.</b> Với task web, lần gửi dữ liệu đầu tiên bị harness giữ lại. Model phải rà từng điều của quy định, tính lại các con số từ dữ liệu gốc và liệt kê thao tác sắp gửi, ở mức suy luận cao nhất; sau đó lệnh gửi mới được thực hiện. Lý do: nhiều thao tác không hoàn tác được, và phiếu lập thừa hoặc lập bù làm mất điểm. Thư hay ghi chú tiếng Việt viết không dấu cũng bị giữ lại một lần để viết lại, vì model hay bỏ dấu khi gần hết giờ. Lệnh gửi có địa chỉ email chưa từng hiện ra trong đề hay dữ liệu đã đọc cũng vậy, vì model có lúc đoán địa chỉ theo tên khách.</li>
+<li><b>Tự kiểm.</b> Khi model dừng lần đầu, harness gửi lại nội dung tệp kết quả và yêu cầu đối chiếu từng điều của quy định. Với task web, harness kèm theo nhật ký các lần gửi dữ liệu thật sự đã thực hiện, vì khi thử có lượt model kể là đã lập phiếu trong khi chưa gửi lần nào. Lượt này chạy ở mức suy luận cao nhất nếu trước đó chưa có lượt rà soát.</li>
+<li><b>Giới hạn thời gian.</b> Tới giây 430, harness nhắc model hoàn tất và ghi kết quả; tới giây 570 thì dừng, giữ nguyên phần đã làm.</li>
+</ol>
+
+<h3>Cách dùng các mô hình</h3>
+<table>
+<tr><th style="width:27%">Mô hình</th><th>Việc</th><th style="width:45%">Căn cứ khi thử</th></tr>
+<tr><td><b>V Pro</b>, suy luận <code>medium</code>; <code>xhigh</code> ở lượt rà soát</td><td>Mô hình chính của mọi task; là mô hình duy nhất thao tác trên màn hình</td><td>Bấm trúng 39/48 lần trên ảnh màn hình, trong khi V Flash trúng 10/72 và V Swift 11/72</td></tr>
+<tr><td><b>V Flash</b>, không suy luận</td><td>Chép quy định dạng bản quét; đọc hàng loạt trang quét, ảnh chứng từ</td><td>Chép 75 trang quét không sai trang nào, khi mỗi lượt chỉ gồm trang của một tệp; để lẫn trang của nhiều tệp thì sai 8 trang</td></tr>
+<tr><td><b>V Flash</b>, có suy luận</td><td>Làm thay một lượt khi V Pro hết hạn mức phút</td><td>Hạn mức của hai mô hình tách nhau, nên không phải ngồi chờ</td></tr>
+</table>
+<p>V Flash không làm thay ở task GUI. Ở các lượt rà soát và sau khi đã bắt đầu ghi dữ liệu lên phần mềm, V Flash chỉ làm thay khi V Pro bị từ chối liên tục quá 90 giây. V Swift không được dùng. Tên mô hình luôn lấy từ <code>VNPTAI_MODELS</code>.</p>
+
+<h3>Cách làm việc với môi trường task</h3>
+<ul>
+<li><b>Dòng lệnh.</b> Công cụ <code>shell</code> chạy bash trong container. Mỗi lần gọi, model phải ghi vào ô <code>notes</code> những điều vừa chốt mà bước sau còn dùng. Lý do: phần suy luận của bước trước không nằm trong ngữ cảnh của bước sau, nên trước đây model tính lại từ đầu ở mỗi bước, có task tính đúng nhiều lần rồi cuối cùng vẫn ghi sai. Kết quả dài hơn 10.000 ký tự được lưu thành tệp trong container, model chỉ nhận phần đầu và cuối rồi xử lý tiếp bằng python.</li>
+<li><b>Tài liệu và ảnh.</b> Lệnh <code>doc</code> đọc PDF, Word, Excel và giữ lại thông tin dễ mất như chữ gạch ngang, dòng ẩn, ghi chú ô, ô gộp. Công cụ <code>view</code> gửi ảnh hoặc trang PDF cho model xem trực tiếp, có thể phóng to một vùng để đọc con dấu, chữ ký, số mờ. Khi có nhiều trang, model gửi kèm câu hỏi và nhận về bản chép nguyên văn của từng trang, tối đa 120 trang một lần. Từ 3 ảnh trở xuống thì harness trả kèm cả ảnh gốc, để model chính tự đối chiếu chữ viết tay và con số. Không dùng OCR.</li>
+<li><b>Trang web quản trị.</b> Lệnh <code>web</code> hiển thị trang và biểu mẫu dưới dạng chữ gọn, tự gửi cookie phiên có sẵn trong task. Trang dựng bằng JavaScript thì lệnh liệt kê các API mà mã nguồn của trang gọi tới, model đọc và gửi JSON qua đó. Khi cần gom số liệu nhiều trang, model viết python với hai hàm <code>trang()</code> và <code>gui()</code>, nhận bảng đã tách cột thay vì tự bóc chữ. Phần mềm không báo lỗi khi tên bộ lọc sai, ngày sai cách ghi hay số trang vượt quá trang cuối, nên lệnh tự gọi đối chiếu và cảnh báo khi bộ lọc không có tác dụng, danh sách bị rỗng do bộ lọc, còn trang sau hoặc đã hết trang. Tên trường gõ lệch chữ hoa hay dấu gạch dưới được sửa theo biểu mẫu đã xem trước khi gửi.</li>
+<li><b>Màn hình.</b> Với task GUI, model chỉ xem và thao tác phần mềm qua công cụ <code>screen</code>: ảnh chụp, chuột, bàn phím. Một lần gọi có thể gồm nhiều thao tác và nhiều ảnh. Ảnh được đưa về 1000×1000 để vị trí pixel trùng với thang tọa độ 0–1000; trên 48 lần bấm thử, số lần trúng tăng từ 31 lên 39. Trình duyệt được thu nhỏ còn 80% để một ảnh chứa được nhiều hơn; ở mức 75% model bắt đầu đọc sai địa chỉ email. Sau mỗi lần bấm, model nhận thêm một ảnh nhỏ phóng to chỗ vừa bấm, có dấu điểm bấm và thước tọa độ, để tự thấy mình bấm lệch và chỉnh lại. Khung ảnh trong phần mềm máy tính không nhận bánh xe chuột, nên harness tự tìm thanh cuộn của khung và báo khung đã cuộn hết hay chưa. Model chép quy định và số liệu vào một ô ghi chú vì chỉ vài ảnh mới nhất được giữ lại. Lệnh <code>shell</code> có dấu hiệu chạm tới mạng, token hay màn hình thì bị harness từ chối.</li>
+</ul>
+
+<h3>Tiết kiệm token và chịu lỗi</h3>
+<ul>
+<li>Chỉ giữ vài ảnh mới nhất trong ngữ cảnh, ảnh đã qua 10 tin nhắn thì bỏ; kết quả lệnh cũ được rút gọn khi ngữ cảnh vượt 34.000 token. Những điều cần nhớ đã nằm trong ô ghi chú.</li>
+<li>Gặp mã 429 thì chuyển lượt đó sang V Flash nếu được phép, không thì chờ 5 giây rồi gọi lại; lỗi 5xx hoặc mất kết nối thì chờ tăng dần; ngữ cảnh quá dài thì rút gọn rồi gọi lại. Hết giờ chờ mà chưa làm được bước nào thì ném nguyên lỗi của gateway, để Harbor biết đó không phải lỗi của harness.</li>
+<li>Câu trả lời của V Pro bị cắt vì quá dài thì harness đưa lại đoạn cuối phần suy luận, để model làm tiếp thay vì nghĩ lại từ đầu.</li>
+</ul>
+
+<h2>3. Thành phần bên ngoài</h2>
+<table>
+<tr><th>Thành phần</th><th>Phiên bản</th><th>Giấy phép</th><th>Dùng để</th></tr>
+<tr><td>Harbor</td><td>0.27.0</td><td>Apache-2.0</td><td>Khung chạy agent do BTC quy định</td></tr>
+<tr><td>openai (Python SDK)</td><td>3.76.1</td><td>Apache-2.0</td><td>Gọi gateway của BTC</td></tr>
+<tr><td>openpyxl, et_xmlfile</td><td>3.1.5, 2.0.0</td><td>MIT</td><td>Đọc và ghi Excel</td></tr>
+<tr><td>python-docx</td><td>1.2.0</td><td>MIT</td><td>Đọc Word</td></tr>
+<tr><td>lxml</td><td>6.2.1</td><td>BSD-3-Clause</td><td>Thư viện nền của python-docx</td></tr>
+<tr><td>Pillow</td><td>13.0.0</td><td>MIT-CMU</td><td>Cắt, phóng to, nén ảnh</td></tr>
+<tr><td>typing_extensions</td><td>4.16.0</td><td>PSF-2.0</td><td>Thư viện nền của python-docx</td></tr>
+</table>
+<p>Toàn bộ vòng lặp, công cụ, lời nhắc và các lệnh trong container do đội tự phát triển. Từ Harbor, harness dùng lớp <code>BaseAgent</code> và phần khai báo kết nối model của agent mẫu Terminus 2.</p>
+
+<h2>4. Kết quả vòng 1</h2>
+<table>
+<tr><th style="width:27%">Điểm vòng public</th><td>95,7 (batch <code>b0002</code>, đủ 100 nhiệm vụ, chạy ngày 30/12/2026)</td></tr>
+<tr><th>Phiên bản harness</th><td>Batch <code>b0002</code> chạy bằng bản 0.1.0. Bản nộp vòng 2 là 0.2.0, phát triển tiếp từ bản đó: thêm ô ghi chú cho công cụ dòng lệnh, ảnh phóng to chỗ vừa bấm, lệnh cuộn khung trên màn hình, cách chép trang quét theo từng tệp và một số quy tắc trong lời nhắc.</td></tr>
+</table>
+
+<h2>5. Cam kết</h2>
+<ul>
+<li>Harness chỉ dùng các mô hình do BTC cung cấp, gọi qua gateway của BTC bằng API key của đội.</li>
+<li>Harness không gọi dịch vụ hay mô hình AI nào khác.</li>
+<li>Không ghi sẵn đáp án cho bất kỳ task nào.</li>
+<li>Task GUI chỉ được làm qua màn hình.</li>
+</ul>
+</body>
+</html>
