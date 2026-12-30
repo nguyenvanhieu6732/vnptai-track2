@@ -1,0 +1,2 @@
+# git đổi ký tự xuống dòng sẽ làm lệch checksum của task (lượt chạy bị 0 điểm) và làm mã nguồn khác mã trong image
+* -text

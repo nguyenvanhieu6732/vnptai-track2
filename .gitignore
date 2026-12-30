@@ -1,0 +1,15 @@
+# Bí mật
+.env.team
+api-keys.json
+
+# Tài liệu BTC gửi riêng cho đội, có địa chỉ gateway
+/*.pdf
+
+# Sinh ra khi chạy
+.venv/
+__pycache__/
+*.egg-info/
+kit/build/
+kit/jobs/
+kit/dist/
+kit/batch_*.zip
